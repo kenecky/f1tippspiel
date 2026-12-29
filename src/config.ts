@@ -8,7 +8,7 @@
  *
  * Ohne Werte läuft die App wie bisher rein lokal (Testmodus).
  */
-const FALLBACK_URL = '';
+const FALLBACK_URL = 'https://qxsyrgpdqahhsjkdgrds.supabase.co';
 const FALLBACK_ANON_KEY = '';
 
 export const SUPABASE_URL: string = import.meta.env.VITE_SUPABASE_URL || FALLBACK_URL;
