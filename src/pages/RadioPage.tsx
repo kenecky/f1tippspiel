@@ -21,12 +21,15 @@ export function RadioPage() {
   const [firstUnreadId, setFirstUnreadId] = useState<number | null | undefined>(undefined);
   const lastCount = useRef(0);
   const [spacer, setSpacer] = useState(0);
+  /** Ausrichtung auf die erste ungelesene Nachricht: idle → scroll → done */
+  const align = useRef<'idle' | 'scroll' | 'done'>('idle');
 
   // Beim (Wieder-)Sichtbarwerden: erste ungelesene Nachricht merken und neu ausrichten
   useEffect(() => {
     if (!active) {
       setFirstUnreadId(undefined);
       lastCount.current = 0;
+      align.current = 'idle';
       setSpacer(0);
     }
   }, [active]);
@@ -48,15 +51,20 @@ export function RadioPage() {
     }
     if (lastCount.current === 0) {
       const target = firstUnreadId != null ? box.querySelector<HTMLElement>(`[data-unread-anchor]`) : null;
-      if (target) {
-        // Platz schaffen, damit die erste ungelesene Nachricht ganz oben stehen kann
-        const below = box.scrollHeight - spacer - target.offsetTop;
-        const need = Math.max(0, box.clientHeight - below - 8);
-        if (need !== spacer) {
+      if (target && align.current === 'idle') {
+        // Einmalig Platz schaffen, damit die erste ungelesene Nachricht ganz oben stehen kann.
+        // Genau ein Rechenschritt – kein erneutes Nachmessen (sonst Endlosschleife).
+        const below = box.scrollHeight - target.offsetTop;
+        const need = Math.max(0, Math.ceil(box.clientHeight - below));
+        align.current = 'scroll';
+        if (need > 0) {
           setSpacer(need);
-          return; // nach dem Rendern mit Platzhalter erneut ausrichten
+          return; // nach dem Rendern mit Platzhalter scrollen
         }
+      }
+      if (target) {
         box.scrollTop = target.offsetTop - 8;
+        align.current = 'done';
       } else {
         box.scrollTop = box.scrollHeight;
       }

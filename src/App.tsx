@@ -3,6 +3,7 @@ import { CLOUD } from './config';
 import { supabase } from './data/supabase';
 import { loadMe, pullAll, pullTipStatus, scheduleVisibilityRefresh, subscribeRealtime } from './data/cloudSync';
 import { LoginPage } from './pages/LoginPage';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import type { PlayerId } from './domain/types';
 import { ComicIcon, COLORS } from './components/ComicIcon';
 import { SWIPE_ORDER, useSwipeNav } from './components/useSwipeNav';
@@ -189,11 +190,15 @@ function Shell({ me }: { me: PlayerId }) {
         aria-hidden={role !== 'current'}
         inert={role !== 'current' ? true : undefined}
       >
-        <PageActiveContext.Provider value={role === 'current'}>{renderPage(key)}</PageActiveContext.Provider>
+        <PageActiveContext.Provider value={role === 'current'}>
+          <ErrorBoundary resetKey={key}>{renderPage(key)}</ErrorBoundary>
+        </PageActiveContext.Provider>
       </div>
     ))
   ) : (
-    <div key={`sub:${route.join('/')}`} className="page current">{renderPage(page ?? '')}</div>
+    <div key={`sub:${route.join('/')}`} className="page current">
+      <ErrorBoundary resetKey={route.join('/')}>{renderPage(page ?? '')}</ErrorBoundary>
+    </div>
   );
 
   const nav = [
