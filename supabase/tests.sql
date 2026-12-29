@@ -131,7 +131,8 @@ select pg_temp.expect_error($$update public.profiles set slot = 'p1' where id = 
 -- Nicht angemeldet -------------------------------------------------------------
 reset role;
 set role anon;
-select pg_temp.expect((select count(*) from public.tips) = 0 and (select count(*) from public.races) = 0, 'Ohne Login keine Daten');
+select pg_temp.expect_error($$select count(*) from public.tips$$, '%permission denied%', 'Ohne Login kein Zugriff auf Tipps');
+select pg_temp.expect_error($$select count(*) from public.races$$, '%permission denied%', 'Ohne Login kein Zugriff auf Rennen');
 select pg_temp.expect_error($$select * from public.tip_status()$$, '%permission denied%', 'Tippstatus ohne Login nicht abrufbar');
 
 reset role;

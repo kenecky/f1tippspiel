@@ -427,6 +427,24 @@ create policy messages_update on public.messages for update to authenticated
   using (to_player = public.my_slot()) with check (to_player = public.my_slot());
 
 -- =====================================================================
+-- Zugriffsrechte für die App (angemeldete Spieler). Nicht angemeldete
+-- Besucher (anon) bekommen keine Rechte. Welche Zeilen sichtbar sind,
+-- regeln zusätzlich die Policies oben (Row Level Security).
+-- =====================================================================
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on
+  public.profiles, public.races, public.drivers, public.teams, public.meta,
+  public.tips, public.dotd_tips, public.results, public.season_tips,
+  public.season_results, public.messages
+  to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+grant execute on function
+  public.my_slot(), public.is_player(), public.session_start(text), public.session_type(text),
+  public.season_start(int), public.tip_status()
+  to authenticated;
+revoke all on public.allowed_players from anon, authenticated;
+
+-- =====================================================================
 -- Echtzeit: Änderungen live an die Apps senden
 -- =====================================================================
 do $$
