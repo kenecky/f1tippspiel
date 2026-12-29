@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
-import { repo } from './localRepository';
+import { repo } from './repo';
 import { scoreTip, type SessionScore } from '../domain/scoring';
 import { RULES } from '../domain/rules';
 import type { Driver, Player, PlayerId, Race, SeasonTip, Session, SessionResult, Team, Tip } from '../domain/types';
@@ -183,4 +183,17 @@ export function useStandings(season?: number): Standings | undefined {
   const seasonResult = useSeasonResult(season);
   if (!races || !tips || !results || !seasonTips) return undefined;
   return computeStandings(races, tips, results, seasonTips, seasonResult);
+}
+
+/**
+ * Wer hat für welche Session getippt (ohne Inhalt)? Eigene/sichtbare Tipps
+ * plus der Tippstatus vom Server (dort auch für Gegnertipps vor Tippschluss).
+ */
+export function useTippedSet(): Set<string> {
+  return useLiveQuery(async () => {
+    const [tips, status] = await Promise.all([db.tips.toArray(), db.meta.get('tipStatus')]);
+    const set = new Set<string>((status?.value as string[] | undefined) ?? []);
+    for (const t of tips) if (t.order.some(Boolean)) set.add(t.id);
+    return set;
+  }, []) ?? new Set();
 }

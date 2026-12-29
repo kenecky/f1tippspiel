@@ -314,6 +314,7 @@ drop trigger if exists messages_protect on public.messages;
 create trigger messages_protect before update on public.messages
   for each row execute function public.protect_message_update();
 
+
 -- =====================================================================
 -- Row Level Security
 -- =====================================================================
@@ -336,6 +337,17 @@ create or replace function public.is_player()
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.profiles where id = auth.uid())
 $$;
+
+-- Wer hat schon getippt? Nur ja/nein – ohne Inhalt (auch vor Tippschluss)
+create or replace function public.tip_status()
+returns table (session_id text, player text)
+language sql stable security definer set search_path = public as $$
+  select t.session_id, t.player from public.tips t
+  where public.is_player() and coalesce(jsonb_array_length(t.data -> 'order'), 0) > 0
+    and exists (select 1 from jsonb_array_elements_text(t.data -> 'order') e where e <> '')
+$$;
+revoke all on function public.tip_status() from public, anon;
+grant execute on function public.tip_status() to authenticated;
 
 drop policy if exists profiles_read  on public.profiles;
 drop policy if exists profiles_write on public.profiles;

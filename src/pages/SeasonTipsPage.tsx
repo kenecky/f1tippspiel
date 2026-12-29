@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Card, LockBadge, PlayerDot, SaveState } from '../components/ui';
 import { DriverSelect, TeamSelect } from '../components/SheetSelect';
 import { useDrivers, useAllDrivers, usePlayers, useRaces, useSeasonResult, useSeasonTips, useTeams } from '../data/queries';
-import { repo } from '../data/localRepository';
+import { repo } from '../data/repo';
 import { isSeasonLocked, seasonLockTime } from '../domain/lock';
 import { RULES } from '../domain/rules';
 import type { SeasonTip } from '../domain/types';

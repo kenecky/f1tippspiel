@@ -1,6 +1,6 @@
 import { BackLink, Card, LockBadge, PlayerDot } from '../components/ui';
 import { SessionIcon } from '../components/ComicIcon';
-import { useAllResults, useAllTips, usePlayers, useRace } from '../data/queries';
+import { useAllResults, useAllTips, usePlayers, useRace, useTippedSet } from '../data/queries';
 import { isDriverOfTheDayWindow, isSessionLocked } from '../domain/lock';
 import { scoreTip } from '../domain/scoring';
 import { RULES, SESSION_LABEL } from '../domain/rules';
@@ -14,6 +14,7 @@ export function RacePage({ raceId }: { raceId?: string }) {
   const results = useAllResults();
   const players = usePlayers();
   const now = useNow(1000);
+  const tippedSet = useTippedSet();
   if (!race || !tips || !results || !players) return <p className="muted">Lade…</p>;
 
   return (
@@ -38,7 +39,7 @@ export function RacePage({ raceId }: { raceId?: string }) {
                 const score = result ? scoreTip(s.type, tip, result) : undefined;
                 return (
                   <span key={p.id}>
-                    <PlayerDot id={p.id} /> {p.name}: {tip?.order.some(Boolean) ? '✅' : '—'}
+                    <PlayerDot id={p.id} /> {p.name}: {tippedSet.has(`${s.id}:${p.id}`) ? '✅' : '—'}
                     {score && <b> {score.total} Pkt</b>}
                   </span>
                 );

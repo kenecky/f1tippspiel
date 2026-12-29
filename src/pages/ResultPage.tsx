@@ -4,7 +4,7 @@ import { BackLink, Card, SaveState } from '../components/ui';
 import { DriverPicker } from '../components/DriverPicker';
 import { BonusEditor } from '../components/BonusEditor';
 import { useAllDrivers, useRace, useResult, useTeams } from '../data/queries';
-import { repo } from '../data/localRepository';
+import { repo } from '../data/repo';
 import { syncResult } from '../data/sync';
 import { db } from '../data/db';
 import { isSessionLocked } from '../domain/lock';

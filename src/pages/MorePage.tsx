@@ -1,17 +1,31 @@
 import { useEffect, useState } from 'react';
 import { Card, sortDrivers } from '../components/ui';
 import { useAllDrivers, useCalendarSyncedAt, usePlayers, useSeason, useTeams } from '../data/queries';
-import { repo } from '../data/localRepository';
+import { repo } from '../data/repo';
 import { db } from '../data/db';
 import { demoRace } from '../data/fallback';
 import { ensureDrivers, syncSeason } from '../data/sync';
 import { RULES } from '../domain/rules';
 import type { Player } from '../domain/types';
 import { fmtDateTime } from '../format';
-import { ME } from '../hooks';
+import { useMe } from '../hooks';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { CLOUD } from '../config';
+import { supabase } from '../data/supabase';
+import { pullAll } from '../data/cloudSync';
+import { driverToRow, teamToRow } from '../data/cloudMapping';
 
 export function MorePage() {
+  const { me: ME } = useMe();
   const season = useSeason();
+  const testCount = useLiveQuery(
+    async () => (season ? db.races.where('season').equals(season).filter((r) => r.round >= 900).count() : 0),
+    [season],
+  ) ?? 0;
+  const [email, setEmail] = useState<string | null>(null);
+  useEffect(() => {
+    if (CLOUD) supabase().auth.getUser().then(({ data }) => setEmail(data.user?.email ?? null));
+  }, []);
   const players = usePlayers();
   const synced = useCalendarSyncedAt(season);
   const [names, setNames] = useState<Player[]>([]);
@@ -85,23 +99,48 @@ export function MorePage() {
       <DriversCard season={season} />
 
       <Card>
-        <h3>🧪 Testphase</h3>
+        <h3>🧪 Testrennen</h3>
         <p className="small muted">
-          Legt ein Test-Wochenende an: Sprint-Quali in 2 Min, Sprint in 5 Min, Quali in 10 Min, Rennen in 30 Min.
-          Ideal, um Tippen, Sperre und Auswertung auszuprobieren.
+          {CLOUD ? 'Testrennen sind für euch beide sichtbar. ' : ''}Ergebnisse von Testrennen tragt ihr selbst ein.
         </p>
-        <button className="btn" disabled={busy} onClick={() => run(async () => {
-          const existing = await db.races.where('season').equals(season).filter((r) => r.round >= 900).count();
-          await ensureDrivers(season);
-          await db.races.put(demoRace(season, 900 + existing));
-          return 'Test-Wochenende angelegt – siehe Start/Kalender.';
-        })}>Test-Wochenende anlegen</button>
-        <button className="btn danger" disabled={busy} onClick={() => {
-          if (confirm('Wirklich ALLE lokalen Daten löschen (Tipps, Ergebnisse, Nachrichten)?')) {
-            run(async () => { await repo.resetAll(); location.reload(); return ''; });
-          }
-        }}>Alle Daten löschen</button>
+        <div className="test-options">
+          <button className="btn" disabled={busy} onClick={() => run(() => createTestRace(season, 'quick'))}>
+            <b>⚡ Schnelltest</b>
+            <small>Sessions in 2, 5, 10 und 30 Min.</small>
+          </button>
+          <button className="btn" disabled={busy} onClick={() => run(() => createTestRace(season, 'weekend'))}>
+            <b>📅 Test-Wochenende</b>
+            <small>Ab morgen: Sa 18:30 SQ · So 12:00 S, 16:00 Q · Mo 15:00 R</small>
+          </button>
+        </div>
+        {testCount > 0 && (
+          <button className="btn danger" disabled={busy} onClick={() => {
+            if (confirm(`Alle ${testCount} Testrennen löschen?`)) run(() => deleteTestRaces(season));
+          }}>Testrennen löschen ({testCount})</button>
+        )}
       </Card>
+
+      {CLOUD ? (
+        <Card>
+          <h3>Konto</h3>
+          <p className="small muted">Angemeldet als {email ?? '…'}</p>
+          <button className="btn" disabled={busy} onClick={() => run(async () => { await pullAll(); return 'Daten neu geladen.'; })}>🔄 Daten vom Server neu laden</button>
+          <button className="btn danger" disabled={busy} onClick={() => run(async () => {
+            await supabase().auth.signOut();
+            await repo.resetAll();
+            return '';
+          })}>Abmelden</button>
+        </Card>
+      ) : (
+        <Card>
+          <h3>Lokale Daten</h3>
+          <button className="btn danger" disabled={busy} onClick={() => {
+            if (confirm('Wirklich ALLE lokalen Daten löschen (Tipps, Ergebnisse, Nachrichten)?')) {
+              run(async () => { await repo.resetAll(); location.reload(); return ''; });
+            }
+          }}>Alle Daten löschen</button>
+        </Card>
+      )}
 
       {msg && <p className="ok">{msg}</p>}
 
@@ -118,7 +157,7 @@ export function MorePage() {
           <li>Tippschluss = Sessionbeginn. Nur DOTD = {RULES.driverOfTheDayWindowMinutes} Min. nach Rennstart. Gegnertipps erst nach Tippschluss sichtbar.</li>
         </ul>
       </Card>
-      <p className="small muted center">Undercut v{__APP_VERSION__} · Testphase (lokale Daten)</p>
+      <p className="small muted center">Undercut v{__APP_VERSION__} · {CLOUD ? 'Online' : 'Testmodus (lokale Daten)'}</p>
     </div>
   );
 }
@@ -166,4 +205,35 @@ function DriversCard({ season }: { season: number }) {
       )}
     </Card>
   );
+}
+
+/** Testrennen anlegen – online für beide sichtbar */
+async function createTestRace(season: number, mode: 'quick' | 'weekend'): Promise<string> {
+  const rounds = (await db.races.where('season').equals(season).toArray()).map((r) => r.round).filter((r) => r >= 900);
+  const round = rounds.length ? Math.max(...rounds) + 1 : 900;
+  await ensureDrivers(season);
+  const race = demoRace(season, round, mode);
+  if (CLOUD) {
+    // Fahrerliste auch auf dem Server sicherstellen (vor Saisonstart gibt es sie evtl. nur lokal)
+    const { count } = await supabase().from('drivers').select('pk', { count: 'exact', head: true }).eq('season', season);
+    if (!count) {
+      const drivers = await db.drivers.where('season').equals(season).toArray();
+      const teams = await db.teams.where('season').equals(season).toArray();
+      await supabase().from('drivers').upsert(drivers.map(({ pk: _pk, ...d }) => driverToRow(d)));
+      await supabase().from('teams').upsert(teams.map(({ pk: _pk, ...t }) => teamToRow(t)));
+    }
+    await repo.saveRace!(race);
+  } else {
+    await db.races.put(race);
+  }
+  return `${race.name} angelegt – siehe Start bzw. Tipps.`;
+}
+
+async function deleteTestRaces(season: number): Promise<string> {
+  const tests = await db.races.where('season').equals(season).filter((r) => r.round >= 900).toArray();
+  for (const r of tests) {
+    if (CLOUD) await repo.deleteRace!(r.id);
+    else await db.races.delete(r.id);
+  }
+  return `${tests.length} Testrennen gelöscht.`;
 }

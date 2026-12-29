@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PlayerDot } from '../components/ui';
 import { useMessages, usePlayers } from '../data/queries';
-import { repo } from '../data/localRepository';
+import { repo } from '../data/repo';
 import { fmtDateTime } from '../format';
 import { other, useMe, usePageActive } from '../hooks';
 

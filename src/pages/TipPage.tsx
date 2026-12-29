@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { SessionIcon } from '../components/ComicIcon';
 import { BackLink, Card, DriverTag, LockBadge, PlayerDot, SaveState } from '../components/ui';
 import { DriverSelect } from '../components/SheetSelect';
@@ -6,7 +6,7 @@ import { Dialog } from '../components/Dialog';
 import { DriverPicker } from '../components/DriverPicker';
 import { BonusEditor } from '../components/BonusEditor';
 import { useAllDrivers, useDrivers, usePlayers, useTeams, useRace, useResult, useTipsForSession } from '../data/queries';
-import { repo } from '../data/localRepository';
+import { repo } from '../data/repo';
 import { driverOfTheDayLockTime, isDriverOfTheDayWindow, isSessionLocked, TipLockedError } from '../domain/lock';
 import { RULES, SESSION_LABEL } from '../domain/rules';
 import { maxPoints, scoreTip } from '../domain/scoring';
@@ -96,14 +96,21 @@ function TipEditor({ sessionId, depth, drivers, teams, start, existing, withBonu
   const [error, setError] = useState('');
 
   // Jede Änderung wird sofort gespeichert (später: an den Server)
+  const clearError = useCallback(() => setError(''), []);
+  // Zuletzt vom Server bestätigter Stand – bei Ablehnung dorthin zurück
+  const saved = useRef({ order: existing?.order ?? [], bonus: existing?.bonus ?? {} });
   const persist = async (nextOrder: string[], nextBonus: BonusAnswers) => {
     try {
       await repo.saveTip({ sessionId, playerId: me, order: nextOrder, bonus: withBonus ? nextBonus : undefined });
+      saved.current = { order: nextOrder, bonus: nextBonus };
       setState('saved');
       setError('');
     } catch (e) {
+      setOrder(saved.current.order);
+      setBonus(saved.current.bonus);
       setState('error');
-      setError(e instanceof TipLockedError ? e.message : `Fehler: ${(e as Error).message}`);
+      setError(e instanceof TipLockedError ? e.message : (e as Error).message);
+      navigator.vibrate?.([30, 60, 30]);
     }
   };
 
@@ -155,6 +162,7 @@ function TipEditor({ sessionId, depth, drivers, teams, start, existing, withBonu
           </button>
         )}
         {error && <p className="error small">{error}</p>}
+        {error && <ErrorToast text={error} onDone={clearError} />}
         <DriverPicker
           drivers={drivers}
           teams={teams}
@@ -342,4 +350,13 @@ function LockedView({ depth, drivers, tips, players, result, type, sessionId, do
       )}
     </>
   );
+}
+
+/** Gut sichtbare Fehlermeldung unten (z. B. Server hat den Tipp abgelehnt) */
+function ErrorToast({ text, onDone }: { text: string; onDone: () => void }) {
+  useEffect(() => {
+    const t = window.setTimeout(onDone, 5000);
+    return () => clearTimeout(t);
+  }, [text, onDone]);
+  return <div className="toast error-toast" role="alert">⚠︎ {text}</div>;
 }

@@ -48,27 +48,40 @@ export function fallbackTeams(season: number): Team[] {
 }
 
 /**
- * Test-Wochenende (Sprint-Format) mit Sessions ab „jetzt“,
- * um Tippen, Sperre und Auswertung auszuprobieren.
- * Runden ≥ 900 sind Testdaten.
+ * Test-Wochenende (Sprint-Format), Runden ≥ 900 sind Testdaten.
+ *  - quick:   Sessions in 2 / 5 / 10 / 30 Minuten – Sperre sofort sichtbar
+ *  - weekend: realistisch über drei Tage ab morgen (Ortszeit)
  */
-export function demoRace(season: number, round = 900): Race {
-  const now = Date.now();
-  const at = (min: number) => new Date(now + min * 60_000).toISOString();
+export function demoRace(season: number, round = 900, mode: 'quick' | 'weekend' = 'quick'): Race {
   const id = `${season}-${round}`;
+  let starts: [string, string, string, string];
+  if (mode === 'quick') {
+    const now = Date.now();
+    const at = (min: number) => new Date(now + min * 60_000).toISOString();
+    starts = [at(2), at(5), at(10), at(30)];
+  } else {
+    const day = (offset: number, h: number, m = 0) => {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      d.setHours(h, m, 0, 0);
+      return d.toISOString();
+    };
+    starts = [day(1, 18, 30), day(2, 12), day(2, 16), day(3, 15)];
+  }
+  const n = round - 899;
   return {
     id,
     season,
     round,
-    name: 'Test Grand Prix',
+    name: n > 1 ? `Test Grand Prix ${n}` : 'Test Grand Prix',
     circuit: 'Testring',
-    locality: 'Teststadt',
+    locality: mode === 'quick' ? 'Schnelltest' : 'Test-Wochenende',
     country: 'Testland',
     sessions: [
-      { id: `${id}-sprintQuali`, type: 'sprintQuali', start: at(2) },
-      { id: `${id}-sprint`, type: 'sprint', start: at(5) },
-      { id: `${id}-quali`, type: 'quali', start: at(10) },
-      { id: `${id}-race`, type: 'race', start: at(30) },
+      { id: `${id}-sprintQuali`, type: 'sprintQuali', start: starts[0] },
+      { id: `${id}-sprint`, type: 'sprint', start: starts[1] },
+      { id: `${id}-quali`, type: 'quali', start: starts[2] },
+      { id: `${id}-race`, type: 'race', start: starts[3] },
     ],
   };
 }

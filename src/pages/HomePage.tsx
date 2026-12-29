@@ -5,7 +5,7 @@ import { driverOfTheDayLockTime, isDriverOfTheDayWindow } from '../domain/lock';
 import { PullToRefresh } from '../components/PullToRefresh';
 import { refreshAll } from '../data/sync';
 import { useNow, useMe } from '../hooks';
-import { useAllTips, usePlayers, useRaces, useSeason, useStandings } from '../data/queries';
+import { useAllTips, usePlayers, useTippedSet, useRaces, useSeason, useStandings } from '../data/queries';
 import { SESSION_LABEL } from '../domain/rules';
 import { fmtDateTime, flag } from '../format';
 import { href } from '../router';
@@ -18,6 +18,7 @@ export function HomePage() {
   const standings = useStandings(season);
   const { me } = useMe();
   const now = useNow(30_000);
+  const tippedSet = useTippedSet();
 
   const refresh = useCallback(() => (season ? refreshAll(season) : Promise.resolve()), [season]);
 
@@ -28,7 +29,7 @@ export function HomePage() {
     .filter(({ session }) => new Date(session.start) > now)
     .sort((a, b) => a.session.start.localeCompare(b.session.start));
   const next = upcoming[0];
-  const tipped = (sessionId: string, p: string) => tips?.some((t) => t.id === `${sessionId}:${p}` && t.order.some(Boolean));
+  const tipped = (sessionId: string, p: string) => tippedSet.has(`${sessionId}:${p}`);
   const name = (id: string) => players.find((p) => p.id === id)?.name ?? id;
   // Laufendes Rennen: Driver of the Day noch offen?
   const dotd = races

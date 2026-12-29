@@ -1,7 +1,9 @@
 import { db } from './db';
 import { fallbackDrivers, fallbackTeams } from './fallback';
 import { fetchCalendar, fetchDriversAndTeams, fetchResult } from './f1api';
-import { repo } from './localRepository';
+import { repo } from './repo';
+import { CLOUD } from '../config';
+import { pullAll } from './cloudSync';
 import type { Race, Session } from '../domain/types';
 
 export interface SyncReport {
@@ -68,6 +70,7 @@ export async function syncResult(race: Race, session: Session): Promise<SyncRepo
  */
 export async function refreshAll(season: number): Promise<string> {
   if (!navigator.onLine) return 'Offline – keine Aktualisierung möglich.';
+  if (CLOUD) await pullAll().catch(() => undefined);
   const report = await syncSeason(season);
   const races = await db.races.where('season').equals(season).toArray();
   const now = Date.now();

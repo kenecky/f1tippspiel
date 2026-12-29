@@ -77,6 +77,8 @@ select pg_temp.login('b@test.de');
 select pg_temp.expect((select count(*) from public.tips where id = '2027-1-sprint:p1') = 0, 'Gegnertipp vor Sessionbeginn unsichtbar');
 select pg_temp.expect((select count(*) from public.tips where id = '2027-1-quali:p1') = 1, 'Gegnertipp nach Sessionbeginn sichtbar');
 
+select pg_temp.expect((select count(*) from public.tip_status() where session_id = '2027-1-sprint' and player = 'p1') = 1, 'Tippstatus des Gegners (ohne Inhalt) vor Sessionbeginn sichtbar');
+
 -- Driver of the Day ----------------------------------------------------------
 select pg_temp.expect((select count(*) from public.dotd_tips where id = '2027-1-race:p1') = 0, 'Gegner-DotD 10 Min. nach Start noch verdeckt');
 select pg_temp.expect((select count(*) from public.dotd_tips where id = '2027-2-race:p1') = 1, 'Gegner-DotD 40 Min. nach Start sichtbar');
@@ -130,6 +132,7 @@ select pg_temp.expect_error($$update public.profiles set slot = 'p1' where id = 
 reset role;
 set role anon;
 select pg_temp.expect((select count(*) from public.tips) = 0 and (select count(*) from public.races) = 0, 'Ohne Login keine Daten');
+select pg_temp.expect_error($$select * from public.tip_status()$$, '%permission denied%', 'Tippstatus ohne Login nicht abrufbar');
 
 reset role;
 \echo 'ALLE TESTS BESTANDEN'

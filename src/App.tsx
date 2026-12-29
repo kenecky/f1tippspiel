@@ -1,7 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { CLOUD } from './config';
+import { supabase } from './data/supabase';
+import { loadMe, pullAll, pullTipStatus, scheduleVisibilityRefresh, subscribeRealtime } from './data/cloudSync';
+import { LoginPage } from './pages/LoginPage';
+import type { PlayerId } from './domain/types';
 import { ComicIcon, COLORS } from './components/ComicIcon';
 import { SWIPE_ORDER, useSwipeNav } from './components/useSwipeNav';
 import { ActivePlayerContext, ME, PageActiveContext, useOnline } from './hooks';
+import { LocalRepository } from './data/localRepository';
 import { href, useRoute } from './router';
 import { usePlayers, useSeason, useUnreadCount } from './data/queries';
 import { syncSeason, ensureDrivers } from './data/sync';
@@ -21,7 +27,99 @@ const logo = `${import.meta.env.BASE_URL}favicon.svg`;
 const DATA_VERSION = 3;
 
 export function App() {
-  const me = ME;
+  return CLOUD ? <CloudGate /> : <Shell me={ME} />;
+}
+
+/**
+ * Online-Modus: Login, Profil (Spielerplatz) laden, Daten abgleichen,
+ * Live-Updates abonnieren. Danach die eigentliche App.
+ */
+function CloudGate() {
+  const [phase, setPhase] = useState<'loading' | 'login' | 'ready' | 'noprofile'>('loading');
+  const [me, setMe] = useState<PlayerId>('p1');
+
+  useEffect(() => {
+    let cancelled = false;
+    const start = async (userId: string) => {
+      const cachedUser = (await db.meta.get('cloudUser'))?.value as string | undefined;
+      if (cachedUser && cachedUser !== userId) await new LocalRepository().resetAll(); // anderer Nutzer
+      const cachedMe = (await db.meta.get('me'))?.value as PlayerId | undefined;
+      if (cachedUser === userId && cachedMe) {
+        // Schneller Start (auch offline) mit lokalem Stand, Abgleich im Hintergrund
+        setMe(cachedMe);
+        setPhase('ready');
+        loadMe().then((slot) => slot && !cancelled && setMe(slot)).catch(() => undefined);
+        pullAll().catch(() => undefined);
+        return;
+      }
+      const slot = await loadMe().catch(() => null);
+      if (cancelled) return;
+      if (!slot) return setPhase('noprofile');
+      await db.meta.put({ key: 'cloudUser', value: userId });
+      await pullAll().catch(() => undefined);
+      if (cancelled) return;
+      setMe(slot);
+      setPhase('ready');
+    };
+    supabase().auth.getSession().then(({ data }) => {
+      if (data.session) start(data.session.user.id);
+      else setPhase('login');
+    });
+    const { data: sub } = supabase().auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' && session) {
+        setPhase((p) => (p === 'ready' ? p : 'loading'));
+        start(session.user.id);
+      }
+      if (event === 'SIGNED_OUT') setPhase('login');
+    });
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Live-Updates, zeitgesteuertes Nachladen, Abgleich beim Zurückkehren in die App
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    const stopRealtime = subscribeRealtime();
+    const stopSchedule = scheduleVisibilityRefresh();
+    let last = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - last > 30_000) {
+        last = Date.now();
+        pullAll().catch(() => undefined);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onVisible);
+    // Tippstatus des Gegners regelmäßig aktualisieren (vor Tippschluss gibt es keine Live-Events)
+    const status = window.setInterval(() => {
+      if (document.visibilityState === 'visible') pullTipStatus().catch(() => undefined);
+    }, 60_000);
+    return () => {
+      clearInterval(status);
+      stopRealtime();
+      stopSchedule();
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onVisible);
+    };
+  }, [phase]);
+
+  if (phase === 'loading') return <div className="splash">Lade…</div>;
+  if (phase === 'login') return <LoginPage />;
+  if (phase === 'noprofile') {
+    return (
+      <div className="login">
+        <h1 className="login-title">UNDERCUT</h1>
+        <p className="center">Für dieses Konto ist kein Spielerplatz freigeschaltet.</p>
+        <button className="btn" onClick={() => supabase().auth.signOut()}>Abmelden</button>
+      </div>
+    );
+  }
+  return <Shell me={me} />;
+}
+
+function Shell({ me }: { me: PlayerId }) {
   const topbarRef = useRef<HTMLElement>(null);
 
   // Höhe der Kopfzeile für sticky Elemente bereitstellen

@@ -2,7 +2,9 @@
 
 Das Formel-1-Tippduell für zwei. Installierbare PWA, offline-fähig, optimiert für Android/Chrome.
 
-Konzept & Regeln: [docs/KONZEPT.md](docs/KONZEPT.md)
+Konzept & Regeln: [docs/KONZEPT.md](docs/KONZEPT.md) · Online-Modus einrichten: [docs/SUPABASE-SETUP.md](docs/SUPABASE-SETUP.md)
+
+**Modi:** Ohne Supabase-Zugangsdaten läuft die App rein lokal (Testmodus). Mit Zugangsdaten gibt es Login, gemeinsame Daten und serverseitigen Tippschluss.
 
 ## Entwicklung
 

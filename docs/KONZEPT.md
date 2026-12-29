@@ -107,7 +107,10 @@ src/
 - Sperre wird lokal geprüft. Das ist zum Testen gedacht, die Handyuhr könnte man verstellen.
 - Hosting: GitHub Pages
 
-### Phase 2 – Server & Datenbank
+### Phase 2 – Server & Datenbank (umgesetzt mit Supabase)
+- Einrichtung: [SUPABASE-SETUP.md](SUPABASE-SETUP.md), Schema: `supabase/schema.sql`, Tests: `supabase/tests.sql`
+- Lokaler Speicher dient als Cache (offline lesen); Schreiben nur mit Serverbestätigung
+- Live-Updates per Realtime; Gegnertipps werden zum Tippschluss automatisch nachgeladen
 - Eigener Server + Datenbank, **Login pro Spieler**
 - `ApiRepository` implementiert das bestehende `Repository`-Interface, die UI bleibt unverändert
 - `domain/lock.ts` und `domain/scoring.ts` laufen **serverseitig mit Serverzeit**. Die Sperre ist dann manipulationssicher.
